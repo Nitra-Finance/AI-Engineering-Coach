@@ -249,7 +249,7 @@ function renderTriageResults(container: HTMLElement, triaged: TriagedCluster[], 
             </div>
             ${cluster.examples.length > 0 ? html`<div class="sk-card-examples">${cluster.examples.slice(0, 3).map(ex => html`<div class="sk-card-example">${ex.length > 120 ? ex.slice(0, 117) + '...' : ex}</div>`)}</div>` : null}
             <div class="sk-card-actions">
-              <button class="sk-btn sk-btn-install" data-cluster-idx="${i}">Install Skill</button>
+              <button class="sk-btn sk-btn-install" data-cluster-idx="${i}">Create Skill</button>
               <div class="sk-card-preview" data-cluster-idx="${i}"></div>
             </div>` : null}
         </div>
@@ -268,10 +268,10 @@ function renderTriageResults(container: HTMLElement, triaged: TriagedCluster[], 
         if (!cluster) return;
 
         el.disabled = true;
-        el.textContent = 'Generating...';
+        el.textContent = 'Creating...';
 
         try {
-          const res = await rpc<{ content: string; filename: string }>('generateSkillContent', {
+          const res = await rpc<{ briefPath: string; slug: string }>('generateSkillContent', {
             label: t.suggestedSkillName || t.label,
             pattern: cluster.label,
             occurrences: cluster.occurrences,
@@ -282,41 +282,14 @@ function renderTriageResults(container: HTMLElement, triaged: TriagedCluster[], 
 
           const previewEl = el.parentElement?.querySelector<HTMLElement>('.sk-card-preview');
           if (previewEl) {
-            render(html`
-              <details class="sk-preview-details" open>
-                <summary>Preview: ${res.filename}</summary>
-                <pre class="sk-preview-code">${res.content}</pre>
-                <div class="sk-preview-actions">
-                  <button class="sk-btn sk-btn-confirm">Save & Install</button>
-                  <button class="sk-btn sk-btn-secondary sk-btn-cancel">Cancel</button>
-                </div>
-              </details>`, previewEl);
-
-            previewEl.querySelector<HTMLElement>('.sk-btn-confirm')?.addEventListener('click', () => {
-              void (async () => {
-                try {
-                  await rpc<{ ok: boolean }>('installSkill', { filename: res.filename, content: res.content } as Record<string, unknown>);
-                  el.textContent = 'Installed';
-                  el.classList.add('sk-btn-done');
-                  render(html`<span class="sk-installed-msg">Skill installed to ~/.agents/skills/</span>`, previewEl);
-                } catch (err: unknown) {
-                  const msg = err instanceof Error ? err.message : 'Install failed';
-                  render(html`<span class="sk-error">${msg}</span>`, previewEl);
-                }
-              })();
-            });
-
-            previewEl.querySelector<HTMLElement>('.sk-btn-cancel')?.addEventListener('click', () => {
-              render(null, previewEl);
-              el.disabled = false;
-              el.textContent = 'Install Skill';
-            });
+            render(html`<span class="sk-installed-msg">Skill brief saved to ${res.briefPath} — agent opened in terminal.</span>`, previewEl);
           }
 
-          el.textContent = 'Review Below';
+          el.textContent = 'Sent to Agent';
+          el.classList.add('sk-btn-done');
         } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : 'Generation failed';
-          el.textContent = 'Install Skill';
+          const msg = err instanceof Error ? err.message : 'Failed to create skill brief';
+          el.textContent = 'Create Skill';
           el.disabled = false;
           const previewEl = el.parentElement?.querySelector<HTMLElement>('.sk-card-preview');
           if (previewEl) render(html`<span class="sk-error">${msg}</span>`, previewEl);

@@ -929,7 +929,7 @@ const rpcHandlers: TypedRpcHandlers = {
     }
   },
 
-  explainOccurrence: async (a, _p, params) => {
+  explainOccurrence: (a, _p, params) => {
     const ruleId = isString(params?.ruleId) ? params.ruleId : '';
     const sessionId = isString(params?.sessionId) ? params.sessionId : '';
     if (!ruleId || !sessionId) return { ok: false, explanation: '', error: 'Missing ruleId or sessionId' };
@@ -945,34 +945,47 @@ const rpcHandlers: TypedRpcHandlers = {
 
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const vscode = require('vscode') as typeof import('vscode');
-      const { callLlm } = await import('./panel-llm');
+      const fsMod = require('fs') as typeof import('fs');
+      const pathMod = require('path') as typeof import('path');
 
-      const systemPrompt = `You are an expert explaining why a specific coding session triggered an AI Engineer Coach detection rule.
-You will receive the rule (in DSL form) and a summary of the session. Explain in 2-4 short sentences:
-1. What the rule is looking for
-2. Which specific aspects of this session match the rule
-3. One concrete action the user can take for this specific session
+      const wsRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      if (!wsRoot) return { ok: false, explanation: '', error: 'No workspace folder open' };
 
-Be specific. Reference actual values from the session. Keep it under 80 words. No preamble.`;
+      const outDir = pathMod.join(wsRoot, '.ai-coach', 'anti-pattern-reasoning');
+      fsMod.mkdirSync(outDir, { recursive: true });
 
-      const userPrompt = `Rule: ${rule.name}
-Description: ${rule.description}
+      const slug = `${ruleId}--${sessionId}`.replaceAll(/[^a-z0-9-]+/gi, '-').substring(0, 80);
+      const filePath = pathMod.join(outDir, `${slug}.md`);
 
-Rule DSL (markdown):
-${rule.rawSource || serializeRule(rule)}
+      const md = [
+        `# Anti-Pattern: ${rule.name}`,
+        '',
+        `> ${rule.description}`,
+        '',
+        '## Rule DSL',
+        '',
+        '```',
+        rule.rawSource || serializeRule(rule),
+        '```',
+        '',
+        '## Session Summary',
+        '',
+        '```json',
+        JSON.stringify(sessionSummary, null, 2),
+        '```',
+        '',
+        '## Task',
+        '',
+        'Explain in 2-4 short sentences:',
+        '1. What the rule is looking for',
+        '2. Which specific aspects of this session match the rule',
+        '3. One concrete action the user can take',
+        '',
+      ].join('\n');
 
-Session summary:
-${JSON.stringify(sessionSummary, null, 2)}
+      fsMod.writeFileSync(filePath, md, 'utf8');
 
-Explain why this session triggered the rule.`;
-
-      const messages = [
-        vscode.LanguageModelChatMessage.User(systemPrompt),
-        vscode.LanguageModelChatMessage.User(userPrompt),
-      ];
-
-      const explanation = await callLlm(messages);
-      return { ok: true, explanation: explanation.trim() };
+      return { ok: true, explanation: `Context saved to ${filePath} — open your code agent to analyze it.` };
     } catch (err: unknown) {
       return { ok: false, explanation: '', error: err instanceof Error ? err.message : String(err) };
     }
@@ -1030,7 +1043,7 @@ Explain why this session triggered the rule.`;
     }
   },
 
-  generateRule: async (_a, _p, params) => {
+  generateRule: (_a, _p, params) => {
     const prompt = isString(params?.prompt) ? params.prompt : '';
     const id = prompt
       .toLowerCase()
@@ -1038,40 +1051,30 @@ Explain why this session triggered the rule.`;
       .replaceAll(/^-|-$/g, '')
       .substring(0, 40) || 'custom-rule';
 
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const vscode = require('vscode') as typeof import('vscode');
-      const { callLlm } = await import('./panel-llm');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const vscode = require('vscode') as typeof import('vscode');
+    const fsMod = require('fs') as typeof import('fs');
+    const pathMod = require('path') as typeof import('path');
 
-      const messages = [
-        vscode.LanguageModelChatMessage.User(GENERATE_RULE_SYSTEM_PROMPT),
-        vscode.LanguageModelChatMessage.User(`Generate a complete detection rule for: ${prompt}\n\nUse id: ${id}`),
-      ];
-
-      const MAX_ATTEMPTS = 2;
-      for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-        const result = await callLlm(messages);
-        const markdown = cleanRuleMarkdown(result);
-        const issues = validateRuleMarkdown(markdown);
-        if (issues.length === 0) return { markdown };
-
-        // Retry: tell the LLM what was wrong
-        messages.push(vscode.LanguageModelChatMessage.Assistant(result));
-        messages.push(vscode.LanguageModelChatMessage.User(
-          `The generated rule has issues:\n${issues.map(i => `- ${i}`).join('\n')}\n\nPlease fix and output the complete corrected rule markdown. No code fences around the output.`
-        ));
-      }
-
-      // After retries, return the last attempt even if imperfect
-      const lastResult = await callLlm(messages);
-      return { markdown: cleanRuleMarkdown(lastResult) };
-    } catch (err: unknown) {
-      // Log so the Output channel shows why; fall back to a template so the
-      // editor still has something usable to edit.
-      const { warnCore } = await import('../core/log');
-      warnCore('generateRule', 'LLM call failed, using template fallback', err);
-      return { markdown: ruleTemplate(id, prompt) };
+    const wsRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    if (wsRoot) {
+      const outDir = pathMod.join(wsRoot, '.ai-coach', 'rule-generation');
+      fsMod.mkdirSync(outDir, { recursive: true });
+      const briefPath = pathMod.join(outDir, `${id}.md`);
+      const brief = [
+        '# Rule Generation Brief',
+        '',
+        `> Generate a detection rule for: ${prompt}`,
+        `> Use id: ${id}`,
+        '',
+        '## DSL Reference',
+        '',
+        GENERATE_RULE_SYSTEM_PROMPT,
+      ].join('\n');
+      fsMod.writeFileSync(briefPath, brief, 'utf8');
     }
+
+    return { markdown: ruleTemplate(id, prompt) };
   },
 
   /* ---- DSL / Metric / Playground / Explorer handlers ---- */
