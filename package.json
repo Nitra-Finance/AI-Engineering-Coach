@@ -2,7 +2,7 @@
   "name": "ai-engineer-coach",
   "displayName": "AI Engineer Coach",
   "description": "Analyze your AI coding assistant usage across VS Code, Xcode, Claude, Codex, and OpenCode. Read-only, zero telemetry.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "ai-engineer-coach",
   "author": {
     "name": "Sanjay Singh, Joy Distelbrink, Tamas Boncz, Aymen Furter"
