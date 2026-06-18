@@ -18,6 +18,7 @@ import { getDashboardHtml, getErrorHtml } from './panel-html';
 import { getRpcHandler } from './panel-rpc';
 import { PanelRequestService } from './panel-request-service';
 import { DashboardSidebarProvider } from './panel-sidebar';
+import { writeOutcomeBriefs } from './panel-outcome-export';
 import { isRequestMessage, isSafeExternalHttpsUrl, postResponse, errorResult } from './panel-shared';
 
 export { DashboardSidebarProvider } from './panel-sidebar';
@@ -251,6 +252,8 @@ export class DashboardPanel {
       }
       runtimeDebug('panel', 'warmUp-done', `elapsedMs=${Date.now() - t0}`);
       if (this.disposed) return;
+
+      writeOutcomeBriefs(this.parseResult.sessions);
 
       for (const message of this.pendingMessages) {
         this.handleMessage(message);

@@ -34,7 +34,7 @@ The extension is organized into three sections: **Observe**, **Measure**, and **
 | Page | What it shows |
 | --- | --- |
 | **Anti-Patterns** | Five practice score cards (Prompt Quality, Session Hygiene, Code Review, Tool Mastery, Context Management) with detailed findings, severity ratings, concrete actions, and example prompts |
-| **Skill Finder** | AI-powered analysis of repeated prompts to discover custom skill opportunities, plus matching community skills and agents from the open-source catalog |
+| **Skill Finder** | Heuristic analysis of repeated prompts to discover custom skill opportunities |
 | **Context Health** | Overall context score, agentic readiness checklist, per-harness context provision breakdown, workspace context map (treemap colored by instruction quality), and AI-powered context file review |
 | **Rule Editor** | Create, edit, and live-test detection rules as markdown with form-based or raw-source editing and AI-assisted drafting |
 | **Rule Playground** | Interactive REPL for the rule DSL with field browser, function catalog, and metric list |
@@ -73,9 +73,46 @@ Type `@aicoach` in any VS Code chat panel for conversational access to all coach
 2. Run **AI Engineer Coach: Open Dashboard**.
 3. Use the sidebar to navigate pages. Filter by workspace or harness at the bottom.
 4. Run **AI Engineer Coach: Reload Data** to re-parse after new sessions.
-5. Type `@aicoach` in VS Code chat for conversational coaching.
 
+## Agent Skills (Optional)
 
+The extension auto-exports session outcome data to `.ai-coach/` in your workspace when the dashboard loads. Two companion skills let your coding agent (Claude Code, etc.) analyze this data and close the feedback loop.
+
+### Install
+
+Copy the skill directories into your agent's skills folder:
+
+```bash
+# Claude Code
+cp -r skills/ai-coach-review ~/.claude/skills/
+cp -r skills/ai-coach-rule-factory ~/.claude/skills/
+```
+
+### ai-coach-review
+
+Reads `.ai-coach/prompt-outcomes.md` and `.ai-coach/code-review-patterns.md`. Compares effective vs struggling prompts, identifies recurring edit hotspots, and writes actionable recommendations.
+
+```
+/ai-coach-review
+```
+
+### ai-coach-rule-factory
+
+Reads recommendations or outcome data and generates detection rules in the extension's DSL. Writes `.md` rule files to `<workspace>/.ai-engineer-coach/rules/` where the extension picks them up automatically.
+
+```
+/ai-coach-rule-factory
+```
+
+### The Loop
+
+```
+Extension exports outcomes on dashboard open
+  -> /ai-coach-review reads outcomes, writes recommendations
+    -> /ai-coach-rule-factory reads recommendations, writes DSL rules
+      -> Extension loads new rules, detects patterns deterministically
+        -> Next dashboard open exports updated outcomes
+```
 
 ## License
 
