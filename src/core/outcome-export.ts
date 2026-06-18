@@ -5,9 +5,10 @@
 
 /**
  * Exports session outcome data to .ai-coach/ for agent-driven feedback loops.
- * Two files are produced:
+ * Three files are produced:
  *   - prompt-outcomes.md  — prompt text paired with quality signals
  *   - code-review-patterns.md — recurring edit patterns across sessions
+ *   - context-tooling.md — per-workspace context-provision and tool/skill signals
  */
 
 import type { Session, SessionRequest } from './types/session-types';
@@ -28,6 +29,22 @@ export interface PromptOutcome {
   elapsedMs: number | null;
   messageLength: number;
   referencedFiles: string[];
+  skillsUsed: string[];
+  slashCommand: string;
+  hasCustomInstructions: boolean;
+}
+
+export interface ContextToolingStats {
+  workspace: string;
+  prompts: number;
+  fileRefRate: number;
+  customInstructionRate: number;
+  skillUseRate: number;
+  slashCommandRate: number;
+  agentModeRate: number;
+  distinctTools: string[];
+  distinctSkills: string[];
+  distinctSlashCommands: string[];
 }
 
 export interface EditPattern {
@@ -73,6 +90,9 @@ export function extractPromptOutcomes(sessions: Session[]): PromptOutcome[] {
         elapsedMs: r.totalElapsed,
         messageLength: r.messageLength,
         referencedFiles: r.referencedFiles.slice(0, 5),
+        skillsUsed: r.skillsUsed.slice(0, 10),
+        slashCommand: r.slashCommand,
+        hasCustomInstructions: r.customInstructions.length > 0,
       });
     }
   }
@@ -218,5 +238,76 @@ export function renderEditPatternsMarkdown(patterns: EditPattern[], outcomes: Pr
     '2. Flag files that are edited frequently — do they need better test coverage or clearer specs?',
     '3. Suggest CLAUDE.md or project instruction updates to prevent recurring issues.',
     '4. Write recommendations to `.ai-coach/code-review-recommendations.md`.',
+  ].join('\n');
+}
+
+export function extractContextToolingStats(outcomes: PromptOutcome[]): ContextToolingStats[] {
+  const byWs = new Map<string, PromptOutcome[]>();
+  for (const o of outcomes) {
+    const list = byWs.get(o.workspace) ?? [];
+    list.push(o);
+    byWs.set(o.workspace, list);
+  }
+
+  const rate = (items: PromptOutcome[], pred: (o: PromptOutcome) => boolean) =>
+    items.length === 0 ? 0 : Math.round((items.filter(pred).length / items.length) * 100);
+
+  return Array.from(byWs.entries())
+    .sort((a, b) => b[1].length - a[1].length)
+    .map(([workspace, items]) => ({
+      workspace,
+      prompts: items.length,
+      fileRefRate: rate(items, o => o.referencedFiles.length > 0),
+      customInstructionRate: rate(items, o => o.hasCustomInstructions),
+      skillUseRate: rate(items, o => o.skillsUsed.length > 0),
+      slashCommandRate: rate(items, o => o.slashCommand.length > 0),
+      agentModeRate: rate(items, o => o.agentMode === 'agent'),
+      distinctTools: [...new Set(items.flatMap(o => o.toolsUsed))].slice(0, 20),
+      distinctSkills: [...new Set(items.flatMap(o => o.skillsUsed))].slice(0, 20),
+      distinctSlashCommands: [...new Set(items.map(o => o.slashCommand).filter(Boolean))].slice(0, 20),
+    }));
+}
+
+export function renderContextToolingMarkdown(stats: ContextToolingStats[]): string {
+  return [
+    '# Context Provision & Tooling Signals',
+    '',
+    `> Generated ${new Date().toISOString()} by AI Engineer Coach`,
+    `> Workspaces analyzed: ${stats.length}`,
+    '',
+    'Per-workspace signals for how well context is provided to the agent and how much of the',
+    'tooling surface (skills, slash commands, agent mode) is used. Rates are % of prompts.',
+    '',
+    '| Workspace | Prompts | File refs | Custom instr. | Skills | Slash cmds | Agent mode |',
+    '|---|---|---|---|---|---|---|',
+    ...stats.map(s =>
+      `| ${s.workspace} | ${s.prompts} | ${s.fileRefRate}% | ${s.customInstructionRate}% | ${s.skillUseRate}% | ${s.slashCommandRate}% | ${s.agentModeRate}% |`),
+    '',
+    '---',
+    '',
+    '## Per-Workspace Detail',
+    '',
+    ...stats.map(s => [
+      `### ${s.workspace}`,
+      '',
+      `- Tools used: ${s.distinctTools.join(', ') || 'none'}`,
+      `- Skills used: ${s.distinctSkills.join(', ') || 'none'}`,
+      `- Slash commands: ${s.distinctSlashCommands.join(', ') || 'none'}`,
+      '',
+    ].join('\n')),
+    '---',
+    '',
+    '## Task for Agent',
+    '',
+    '**Context Provision** — low file-ref or custom-instruction rates mean context is re-typed',
+    'per prompt instead of living in a persistent layer (CLAUDE.md, instruction files):',
+    '1. Flag workspaces missing a CLAUDE.md or with low custom-instruction coverage.',
+    '2. Identify context the developer repeats across prompts that should move into a persistent file.',
+    '3. Write recommendations to `.ai-coach/context-recommendations.md`.',
+    '',
+    '**Tool & Workflow Mastery** — unused skills/slash commands/agent mode are leverage left on the table:',
+    '1. Flag low skill or slash-command adoption where repeated workflows exist.',
+    '2. Suggest skills or slash commands to create for recurring tasks.',
+    '3. Write recommendations to `.ai-coach/tooling-recommendations.md`.',
   ].join('\n');
 }

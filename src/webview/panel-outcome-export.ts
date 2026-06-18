@@ -10,8 +10,10 @@ import type { Session } from '../core/types/session-types';
 import {
   extractPromptOutcomes,
   extractEditPatterns,
+  extractContextToolingStats,
   renderPromptOutcomesMarkdown,
   renderEditPatternsMarkdown,
+  renderContextToolingMarkdown,
 } from '../core/outcome-export';
 
 export function writeOutcomeBriefs(sessions: Session[]): void {
@@ -25,9 +27,11 @@ export function writeOutcomeBriefs(sessions: Session[]): void {
   if (outcomes.length === 0) return;
 
   const patterns = extractEditPatterns(sessions);
+  const contextTooling = extractContextToolingStats(outcomes);
 
   try {
     fs.writeFileSync(path.join(outDir, 'prompt-outcomes.md'), renderPromptOutcomesMarkdown(outcomes), 'utf8');
     fs.writeFileSync(path.join(outDir, 'code-review-patterns.md'), renderEditPatternsMarkdown(patterns, outcomes), 'utf8');
+    fs.writeFileSync(path.join(outDir, 'context-tooling.md'), renderContextToolingMarkdown(contextTooling), 'utf8');
   } catch { /* best-effort */ }
 }
