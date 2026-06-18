@@ -11,8 +11,6 @@ export const vscode = acquireVsCodeApi();
 /* ---- RPC helper ---- */
 let rpcId = 0;
 const RPC_TIMEOUT_MS = 120_000;
-const RPC_LLM_TIMEOUT_MS = 300_000;
-const LLM_METHODS = new Set(['generateRule', 'explainOccurrence']);
 const pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
 
 /**
@@ -23,7 +21,7 @@ const pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: Err
 export function rpc<T = unknown>(method: string, params?: Record<string, unknown>): Promise<T> {
   return new Promise((resolve, reject) => {
     const id = String(++rpcId);
-    const timeoutMs = LLM_METHODS.has(method) ? RPC_LLM_TIMEOUT_MS : RPC_TIMEOUT_MS;
+    const timeoutMs = RPC_TIMEOUT_MS;
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(new Error(`RPC timeout: ${method}`));
